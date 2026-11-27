@@ -1,0 +1,45 @@
+{
+  "manifest_version": "0.3",
+  "name": "indesign-uxp-server",
+  "display_name": "InDesign (UXP bridge)",
+  "version": "2.0.1",
+  "description": "Control Adobe InDesign from Claude through the InDesign Bridge UXP plugin.",
+  "long_description": "Requires the InDesign Bridge UXP plugin (.ccx) installed in InDesign. The extension starts a local bridge on 127.0.0.1:3000/3001; the plugin connects to it when InDesign starts.",
+  "author": {
+    "name": "indesign-uxp-server contributors",
+    "url": "https://github.com/theloniuser/indesign-uxp-server"
+  },
+  "homepage": "https://github.com/theloniuser/indesign-uxp-server",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theloniuser/indesign-uxp-server.git"
+  },
+  "license": "MIT",
+  "keywords": ["indesign", "adobe", "uxp", "desktop-publishing"],
+  "server": {
+    "type": "node",
+    "entry_point": "src/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/src/index.js"],
+      "env": {
+        "BRIDGE_TOKEN": "${user_config.bridge_token}"
+      }
+    }
+  },
+  "user_config": {
+    "bridge_token": {
+      "type": "string",
+      "title": "Bridge token",
+      "description": "Optional shared secret for the local bridge. With a token, only this extension can send commands to InDesign through the bridge. Any long random string works.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}

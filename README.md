@@ -112,6 +112,22 @@ Add to `~/.claude.json` (or your MCP client config):
 
 ---
 
+## Packages for end users
+
+For people who should not run Node or the UXP Developer Tool themselves, build two installable packages:
+
+```bash
+npm ci && npm ci --prefix bridge
+npm run build:packages
+```
+
+This writes to `dist/`:
+
+- `indesign-bridge-plugin-<version>.ccx`: the UXP plugin. Double-click it to install through Creative Cloud Desktop (released InDesign versions only), then restart InDesign. The plugin connects to the bridge on its own.
+- `indesign-uxp-server-<version>.mcpb`: the MCP server and the bridge as a Claude Desktop extension. Double-click it, or use Settings → Extensions in Claude Desktop. It runs on the Node runtime that ships with Claude Desktop, so no separate Node install is needed. It asks for an optional bridge token.
+
+To update, raise `version` in `plugin/manifest.json` (plugin changes) or `packaging/mcpb/manifest.json` (server or bridge changes), then build and reinstall the changed package. After a bridge change, stop the running bridge process (ports 3000/3001) so the new one starts.
+
 ## Testing
 
 ```bash

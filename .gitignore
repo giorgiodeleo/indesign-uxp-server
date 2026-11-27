@@ -119,3 +119,6 @@ tests/fixtures/*.idlk
 
 # Packaged UXP plugin (build output)
 *.ccx
+
+# Built packages (npm run build:packages)
+dist/
