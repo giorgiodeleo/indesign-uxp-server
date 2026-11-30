@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "indesign-uxp-server",
   "display_name": "InDesign (UXP bridge)",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Control Adobe InDesign from Claude through the InDesign Bridge UXP plugin.",
   "long_description": "Requires the InDesign Bridge UXP plugin (.ccx) installed in InDesign. The extension starts a local bridge on 127.0.0.1:3000/3001; the plugin connects to it when InDesign starts.",
   "author": {
