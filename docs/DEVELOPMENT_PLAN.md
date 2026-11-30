@@ -27,7 +27,7 @@ Status legend: `[ ]` to do, `[~]` in progress, `[x]` done.
 
 ## Block A: existing tools that stop at page 1 or ignore their parameters
 
-Target release: `fork-v2.1.0` · Branch: `feat/block-a-tool-fixes` · Upstream PR: [#11](https://github.com/theloniuser/indesign-uxp-server/pull/11)
+Released: [`fork-v2.1.0`](https://github.com/giorgiodeleo/indesign-uxp-server/releases/tag/fork-v2.1.0) · Branch: `feat/block-a-tool-fixes` · Upstream PR: [#11](https://github.com/theloniuser/indesign-uxp-server/pull/11)
 
 | # | Status | Problem (verified in the code) | Change |
 |---|---|---|---|
