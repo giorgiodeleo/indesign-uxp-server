@@ -69,8 +69,8 @@ export const masterSpreadToolDefinitions = [
             properties: {
                 masterName: { type: 'string', description: 'Master spread name' },
                 content: { type: 'string', description: 'Text content for the frame. Required unless isPrimaryTextFrame is true.' },
-                x: { type: 'number', description: 'X position in mm', default: 10 },
-                y: { type: 'number', description: 'Y position in mm', default: 10 },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the master page', default: 10 },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the master page', default: 10 },
                 width: { type: 'number', description: 'Width in mm', default: 100 },
                 height: { type: 'number', description: 'Height in mm', default: 50 },
                 fontSize: { type: 'number', description: 'Font size in points', default: 12 },
@@ -78,6 +78,7 @@ export const masterSpreadToolDefinitions = [
                 textColor: { type: 'string', description: 'Text color: a swatch name or "#RRGGBB"' },
                 fontStyle: { type: 'string', description: 'Font style, e.g. "Bold". Omit to keep the font\'s default style.' },
                 alignment: { type: 'string', enum: ['LEFT_ALIGN', 'CENTER_ALIGN', 'RIGHT_ALIGN', 'JUSTIFY'], default: 'LEFT_ALIGN' },
+                masterPageIndex: { type: 'integer', description: 'Page of the master spread: 0 = left/first, 1 = right', default: 0 },
                 isPrimaryTextFrame: { type: 'boolean', description: 'Make this the (empty) primary text frame of the master, into which document text flows. Cannot be combined with content.', default: false },
             },
             required: ['masterName'],
@@ -90,14 +91,15 @@ export const masterSpreadToolDefinitions = [
             type: 'object',
             properties: {
                 masterName: { type: 'string', description: 'Master spread name' },
-                x: { type: 'number', description: 'X position in mm' },
-                y: { type: 'number', description: 'Y position in mm' },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the master page' },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the master page' },
                 width: { type: 'number', description: 'Width in mm' },
                 height: { type: 'number', description: 'Height in mm' },
                 fillColor: { type: 'string', description: 'Fill color (RGB hex or swatch name)' },
                 strokeColor: { type: 'string', description: 'Stroke color: swatch name or "#RRGGBB". Omit, or use "None", for no stroke; the document default stroke is never used.' },
                 strokeWidth: { type: ['number', 'string'], description: 'Stroke weight: points as a number, or a string with units (e.g. "0.5pt", "0.25mm"). Used only with strokeColor.', default: 1 },
                 cornerRadius: { type: 'number', description: 'Corner radius in mm', default: 0 },
+                masterPageIndex: { type: 'integer', description: 'Page of the master spread: 0 = left/first, 1 = right', default: 0 },
             },
             required: ['masterName', 'x', 'y', 'width', 'height'],
         },
@@ -130,6 +132,38 @@ export const masterSpreadToolDefinitions = [
                 masterIndex: { type: 'number', description: 'Master spread index (0-based)' },
             },
             required: ['masterIndex'],
+        },
+    },
+    {
+        name: 'get_page_master_items',
+        description: 'List the master items shown on a page (with their master item IDs, type, text and bounds) and the items on the page that are overrides of master items',
+        inputSchema: {
+            type: 'object',
+            properties: { pageIndex: { type: 'integer', description: 'Page index, 0-based over the document', default: 0 } },
+        },
+    },
+    {
+        name: 'override_master_items',
+        description: 'Override master items on a page: make local, editable copies (e.g. to change a running head on one page). detach also cuts the copies loose from the master, so later master changes no longer reach them.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                pageIndex: { type: 'integer', description: 'Page index, 0-based over the document', default: 0 },
+                masterItemIds: { type: 'array', items: { type: 'integer' }, description: 'Master items to override (IDs from get_page_master_items); default all master items shown on the page' },
+                detach: { type: 'boolean', description: 'Detach the copies from the master', default: false },
+            },
+        },
+    },
+    {
+        name: 'remove_master_overrides',
+        description: 'Remove overrides on a page: delete the local copies so the master items show again. Local changes to those copies are lost, so give itemIds or all: true. Detached items cannot be restored.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                pageIndex: { type: 'integer', description: 'Page index, 0-based over the document', default: 0 },
+                itemIds: { type: 'array', items: { type: 'integer' }, description: 'Overridden items to restore (IDs from get_page_master_items)' },
+                all: { type: 'boolean', description: 'Restore every overridden master item on the page', default: false },
+            },
         },
     },
 ]; 

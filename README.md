@@ -142,7 +142,24 @@ node tests/test-all-handlers.js
 # Static check, no InDesign needed: advertised tools match the server's dispatch,
 # and every schema parameter is read by its handler (and vice versa)
 npm run test:static
+
+# End-to-end tests through the MCP server (needs InDesign with the plugin connected)
+npm run test:mcp              # all files in tests/mcp
+npm run test:mcp -- strokes   # only files whose name contains "strokes"
 ```
+
+`test:mcp` starts the server over stdio with the MCP client, so each check goes through
+the tool definitions, the handlers, the bridge and the plugin. It works only on new,
+unsaved documents that it creates, checks before every call that one of them is the
+active document, and closes them without saving; other open documents are not touched.
+If your bridge uses a token, set `BRIDGE_TOKEN` for the command too. Without InDesign the
+run is skipped (exit 0); `--require-indesign` makes that a failure.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm run check:syntax` (every JavaScript
+file and manifest), `npm run test:static` and `npm run test:mcp` on each push and pull
+request, on Linux (Node 18, 20, 22) and Windows (Node 22). Without InDesign the last one
+only checks that the server and its bridge start and list their tools, so run
+`npm run test:mcp` locally with InDesign before submitting a change to a tool.
 
 Current status: **27/27 passing** across all handler categories.
 
@@ -151,7 +168,7 @@ Current status: **27/27 passing** across all handler categories.
 ## Tools
 
 ### Documents
-`create_document` `open_document` `save_document` `close_document` `get_document_info` `get_document_preferences` `set_document_preferences` `get_document_elements` `get_document_styles` `get_document_colors` `get_document_layers` `get_document_stories` `get_document_hyperlinks` `create_document_hyperlink` `get_document_sections` `create_document_section` `get_document_grid_settings` `set_document_grid_settings` `get_document_layout_preferences` `set_document_layout_preferences` `get_document_xml_structure` `export_document_xml` `preflight_document` `validate_document` `cleanup_document` `data_merge` `save_document_to_cloud` `open_cloud_document` `view_document`
+`create_document` `open_document` `save_document` `close_document` `get_document_info` `get_document_preferences` `set_document_preferences` `get_document_elements` `get_document_styles` `get_document_colors` `get_document_stories` `get_document_hyperlinks` `create_document_hyperlink` `get_document_sections` `create_document_section` `get_document_grid_settings` `set_document_grid_settings` `get_document_layout_preferences` `set_document_layout_preferences` `get_document_xml_structure` `export_document_xml` `preflight_document` `validate_document` `cleanup_document` `data_merge` `save_document_to_cloud` `open_cloud_document` `view_document`
 
 ### Pages
 `add_page` `delete_page` `duplicate_page` `move_page` `get_page_info` `set_page_properties` `adjust_page_layout` `resize_page` `reframe_page` `navigate_to_page` `select_page` `zoom_to_page` `set_page_background` `create_page_guides` `place_file_on_page` `place_xml_on_page` `get_page_content_summary` `snapshot_page_layout` `delete_page_layout_snapshot` `delete_all_page_layout_snapshots`
@@ -166,7 +183,13 @@ Current status: **27/27 passing** across all handler categories.
 `place_image` `get_image_info` `create_rectangle` `create_ellipse` `create_polygon`
 
 ### Layers
-`get_document_layers` `organize_document_layers`
+`get_document_layers` `create_layer` `set_layer_properties` `organize_document_layers`
+
+### Table of contents
+`list_toc_styles` `update_toc`
+
+### Spreads
+`list_spreads` `get_spread_info` `duplicate_spread`
 
 ### Page Items
 `get_page_item_info` `select_page_item` `move_page_item` `resize_page_item` `set_page_item_properties` `duplicate_page_item` `delete_page_item` `list_page_items`
@@ -175,10 +198,10 @@ Current status: **27/27 passing** across all handler categories.
 `create_group` `create_group_from_items` `ungroup` `get_group_info` `add_item_to_group` `remove_item_from_group` `list_groups` `set_group_properties`
 
 ### Master Spreads
-`create_master_spread` `list_master_spreads` `delete_master_spread` `duplicate_master_spread` `apply_master_spread` `get_master_spread_info` `create_master_text_frame` `create_master_rectangle` `create_master_guides`
+`create_master_spread` `list_master_spreads` `delete_master_spread` `duplicate_master_spread` `apply_master_spread` `get_master_spread_info` `create_master_text_frame` `create_master_rectangle` `create_master_guides` `get_page_master_items` `override_master_items` `remove_master_overrides`
 
 ### Export & Output
-`export_pdf` `export_images` `package_document`
+`export_pdf` `export_epub` `export_images` `package_document`
 
 ### Books
 `create_book` `open_book` `list_books` `add_document_to_book` `synchronize_book` `repaginate_book` `export_book` `package_book` `preflight_book` `print_book` `get_book_info` `set_book_properties` `update_all_cross_references` `update_all_numbers` `update_chapter_and_paragraph_numbers`

@@ -10,7 +10,9 @@
     "build": "echo 'No build step required for Node.js'",
     "test": "node tests/test-all-handlers.js",
     "test:static": "node tests/test-tool-registry.js",
-    "build:packages": "node scripts/build-packages.mjs"
+    "build:packages": "node scripts/build-packages.mjs",
+    "test:mcp": "node tests/mcp/run.js",
+    "check:syntax": "node scripts/check-syntax.mjs"
   },
   "keywords": [
     "mcp",

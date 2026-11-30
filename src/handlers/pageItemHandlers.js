@@ -6,7 +6,7 @@ import { formatResponse, formatErrorResponse } from '../utils/stringUtils.js';
 import { colorResolverSnippet } from '../utils/colorUtils.js';
 import { strokeWeightValue, isNoStroke, NONE_SWATCH_EXPR } from '../utils/strokeUtils.js';
 import { pageSnippet, anyPageItemSnippet, itemLocationExpr } from '../utils/targetUtils.js';
-import { mmToPt, withPointsUnitsSnippet, boundsMmExpr } from '../utils/geometryUtils.js';
+import { mmToPt, withPointsUnitsSnippet, pageBoundsMmExpr, onPagePointExpr } from '../utils/geometryUtils.js';
 
 export class PageItemHandlers {
     /**
@@ -36,7 +36,7 @@ export class PageItemHandlers {
                 visible: item.visible,
                 locked: item.locked,
                 layer: (() => { try { return item.itemLayer.name; } catch(e) { return null; } })(),
-                geometricBoundsMm: ${boundsMmExpr('item')},
+                geometricBoundsMm: ${pageBoundsMmExpr('item')},
                 fillColorName,
                 strokeColorName,
                 strokeWeight
@@ -87,8 +87,10 @@ export class PageItemHandlers {
             if (app.documents.length === 0) return { success: false, error: 'No document open' };
             const doc = app.activeDocument;
             ${anyPageItemSnippet('item', { itemId, pageIndex, itemIndex })}
-            ${withPointsUnitsSnippet(`item.move([${mmToPt(x)}, ${mmToPt(y)}]);`)}
-            return { success: true, ...${itemLocationExpr('item')}, geometricBoundsMm: ${boundsMmExpr('item')} };
+            // From the item's own page (or the ruler origin for an item on the pasteboard).
+            const _origin = (() => { try { const p = item.parentPage; return p && p.isValid ? p : null; } catch (e) { return null; } })();
+            ${withPointsUnitsSnippet(`item.move(_origin ? ${onPagePointExpr('_origin', mmToPt(x), mmToPt(y))} : [${mmToPt(x)}, ${mmToPt(y)}]);`)}
+            return { success: true, ...${itemLocationExpr('item')}, geometricBoundsMm: ${pageBoundsMmExpr('item')} };
         `;
 
         const result = await ScriptExecutor.executeViaUXP(code);
@@ -119,7 +121,7 @@ export class PageItemHandlers {
             ${anyPageItemSnippet('item', { itemId, pageIndex, itemIndex })}
             const { CoordinateSpaces, AnchorPoint, ResizeMethods } = require('indesign');
             item.resize(CoordinateSpaces.INNER_COORDINATES, AnchorPoint.${anchorPoint}, ResizeMethods.REPLACING_CURRENT_DIMENSIONS_WITH, [${mmToPt(width)}, ${mmToPt(height)}]);
-            return { success: true, ...${itemLocationExpr('item')}, geometricBoundsMm: ${boundsMmExpr('item')} };
+            return { success: true, ...${itemLocationExpr('item')}, geometricBoundsMm: ${pageBoundsMmExpr('item')} };
         `;
 
         const result = await ScriptExecutor.executeViaUXP(code);
@@ -132,7 +134,10 @@ export class PageItemHandlers {
      * Set page item properties
      */
     static async setPageItemProperties(args) {
-        const { pageIndex, itemIndex, itemId, fillColor, strokeColor, strokeWeight, visible, locked } = args;
+        const { pageIndex, itemIndex, itemId, fillColor, strokeColor, strokeWeight, visible, locked, layerName } = args;
+        if (layerName !== undefined && (typeof layerName !== 'string' || !layerName)) {
+            return formatErrorResponse('layerName must be the name of a layer', "Set Page Item Properties");
+        }
         let weight = null;
         if (strokeWeight !== undefined && strokeWeight !== null) {
             const w = strokeWeightValue(strokeWeight);
@@ -150,6 +155,10 @@ export class PageItemHandlers {
             if (app.documents.length === 0) return { success: false, error: 'No document open' };
             const doc = app.activeDocument;
             ${anyPageItemSnippet('item', { itemId, pageIndex, itemIndex })}
+            ${layerName !== undefined ? `
+            const _layer = doc.layers.itemByName(${JSON.stringify(layerName)});
+            if (!_layer.isValid) return { success: false, error: 'Layer not found: ' + ${JSON.stringify(layerName)} };
+            if (item.parent.constructorName === 'Group') return { success: false, error: 'The item is inside a group, which sits on one layer: move the group, itemId ' + item.parent.id };` : ''}
             ${fillColor != null ? colorResolverSnippet('_fillColor', fillColor) : ''}
             ${fillColor != null ? `if (!_fillColor) return { success: false, error: 'Fill color not found: ' + ${JSON.stringify(fillColor)} };` : ''}
             ${strokeColor != null && !strokeNone ? `${colorResolverSnippet('_strokeColor', strokeColor)}
@@ -169,8 +178,9 @@ export class PageItemHandlers {
             ${typeof visible === 'boolean' ? `try { item.visible = ${visible}; } catch (e) { _failed.push('visible: ' + e.message); }` : ''}
             // InDesign refuses locked on items inside a group: lock the group instead.
             ${typeof locked === 'boolean' ? `try { item.locked = ${locked}; } catch (e) { _failed.push('locked: ' + e.message + (item.parent.constructorName === 'Group' ? ' (the item is inside a group: lock the group, itemId ' + item.parent.id + ')' : '')); }` : ''}
+            ${layerName !== undefined ? `try { item.itemLayer = _layer; } catch (e) { _failed.push('layerName: ' + e.message); }` : ''}
             if (_failed.length) return { success: false, error: 'Not applied: ' + _failed.join('; ') };
-            return { success: true, ...${itemLocationExpr('item')} };
+            return { success: true, ...${itemLocationExpr('item')}, layer: item.itemLayer.name };
         `;
 
         const result = await ScriptExecutor.executeViaUXP(code);
@@ -192,9 +202,10 @@ export class PageItemHandlers {
             if (app.documents.length === 0) return { success: false, error: 'No document open' };
             const doc = app.activeDocument;
             ${anyPageItemSnippet('item', { itemId, pageIndex, itemIndex })}
+            const _origin = (() => { try { const p = item.parentPage; return p && p.isValid ? p : null; } catch (e) { return null; } })();
             const newItem = item.duplicate();
-            ${withPointsUnitsSnippet(`newItem.move([${mmToPt(x)}, ${mmToPt(y)}]);`)}
-            return { success: true, sourceItemId: item.id, ...${itemLocationExpr('newItem')}, geometricBoundsMm: ${boundsMmExpr('newItem')} };
+            ${withPointsUnitsSnippet(`newItem.move(_origin ? ${onPagePointExpr('_origin', mmToPt(x), mmToPt(y))} : [${mmToPt(x)}, ${mmToPt(y)}]);`)}
+            return { success: true, sourceItemId: item.id, ...${itemLocationExpr('newItem')}, geometricBoundsMm: ${pageBoundsMmExpr('newItem')} };
         `;
 
         const result = await ScriptExecutor.executeViaUXP(code);
@@ -248,7 +259,7 @@ export class PageItemHandlers {
                     parentId,
                     visible: item.visible,
                     locked: item.locked,
-                    geometricBoundsMm: ${boundsMmExpr('item')}
+                    geometricBoundsMm: ${pageBoundsMmExpr('item')}
                 });
             }
             return { success: true, pageIndex: _pageIndex, pageName: page.name, count: items.length, items };

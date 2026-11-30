@@ -14,8 +14,8 @@ export const contentToolDefinitions = [
             type: 'object',
             properties: {
                 content: { type: 'string', description: 'Text content for the frame' },
-                x: { type: 'number', description: 'X position in mm', default: 10 },
-                y: { type: 'number', description: 'Y position in mm', default: 10 },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page', default: 10 },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page', default: 10 },
                 width: { type: 'number', description: 'Width in mm', default: 100 },
                 height: { type: 'number', description: 'Height in mm', default: 50 },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },
@@ -48,16 +48,25 @@ export const contentToolDefinitions = [
     },
     {
         name: 'find_replace_text',
-        description: 'Find and replace text in the document',
+        description: 'Find text (literal or GREP) and replace it, delete it (replaceText ""), and/or apply a character or paragraph style to it, e.g. italic for foreign terms. Can be limited to a paragraph or character style, a page, or one story. Returns the changed matches with their page and text frame.',
         inputSchema: {
             type: 'object',
             properties: {
-                findText: { type: 'string', description: 'Text to find' },
-                replaceText: { type: 'string', description: 'Text to replace with' },
-                caseSensitive: { type: 'boolean', description: 'Case sensitive search', default: false },
-                wholeWord: { type: 'boolean', description: 'Whole word search', default: false },
+                findText: { type: 'string', description: 'Text or GREP expression to find' },
+                replaceText: { type: 'string', description: 'Replacement; "" deletes the matches. In GREP, $1 etc. refer to groups. Omit to keep the text and only apply styles.' },
+                applyCharacterStyle: { type: 'string', description: 'Character style to apply to the matches (name or "Group/Style")' },
+                applyParagraphStyle: { type: 'string', description: 'Paragraph style to apply to the paragraphs of the matches (name or "Group/Style")' },
+                useRegex: { type: 'boolean', description: 'Treat the text as a GREP expression (InDesign GREP, e.g. "\\d+ mm", "~\\" for a typographic quote)', default: false },
+                caseSensitive: { type: 'boolean', description: 'Match case', default: false },
+                wholeWord: { type: 'boolean', description: 'Whole words only (literal search; in GREP use \\b)', default: false },
+                paragraphStyle: { type: 'string', description: 'Only match text in this paragraph style (name or "Group/Style")' },
+                characterStyle: { type: 'string', description: 'Only match text in this character style (name or "Group/Style")' },
+                pageIndex: { type: 'integer', description: 'Only the text frames on this page (0-based over the document)' },
+                itemId: { type: 'integer', description: 'Only the story of this text frame (all its threaded frames)' },
+                includeMasterPages: { type: 'boolean', description: 'Also search master pages (document-wide search only)', default: true },
+                maxResults: { type: 'integer', description: 'How many matches to describe (0-1000); count is always the full number', default: 50 },
             },
-            required: ['findText', 'replaceText'],
+            required: ['findText'],
         },
     },
     {
@@ -68,8 +77,8 @@ export const contentToolDefinitions = [
             properties: {
                 rows: { type: 'number', description: 'Number of rows', default: 3 },
                 columns: { type: 'number', description: 'Number of columns', default: 3 },
-                x: { type: 'number', description: 'X position in mm' },
-                y: { type: 'number', description: 'Y position in mm' },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page' },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page' },
                 width: { type: 'number', description: 'Table width in mm' },
                 height: { type: 'number', description: 'Table height in mm' },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },
@@ -103,8 +112,8 @@ export const contentToolDefinitions = [
             type: 'object',
             properties: {
                 filePath: { type: 'string', description: 'Path to the image file' },
-                x: { type: 'number', description: 'X position in mm', default: 10 },
-                y: { type: 'number', description: 'Y position in mm', default: 10 },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page', default: 10 },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page', default: 10 },
                 width: { type: 'number', description: 'Width in mm' },
                 height: { type: 'number', description: 'Height in mm' },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },
@@ -152,8 +161,8 @@ export const contentToolDefinitions = [
         inputSchema: {
             type: 'object',
             properties: {
-                x: { type: 'number', description: 'X position in mm' },
-                y: { type: 'number', description: 'Y position in mm' },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page' },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page' },
                 width: { type: 'number', description: 'Width in mm' },
                 height: { type: 'number', description: 'Height in mm' },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },
@@ -171,8 +180,8 @@ export const contentToolDefinitions = [
         inputSchema: {
             type: 'object',
             properties: {
-                x: { type: 'number', description: 'X position in mm' },
-                y: { type: 'number', description: 'Y position in mm' },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page' },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page' },
                 width: { type: 'number', description: 'Width in mm' },
                 height: { type: 'number', description: 'Height in mm' },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },
@@ -189,8 +198,8 @@ export const contentToolDefinitions = [
         inputSchema: {
             type: 'object',
             properties: {
-                x: { type: 'number', description: 'X position in mm' },
-                y: { type: 'number', description: 'Y position in mm' },
+                x: { type: 'number', description: 'X position in mm, from the left edge of the page' },
+                y: { type: 'number', description: 'Y position in mm, from the top edge of the page' },
                 width: { type: 'number', description: 'Width in mm' },
                 height: { type: 'number', description: 'Height in mm' },
                 pageIndex: { type: 'number', description: 'Page index (0-based). Omit to use the active page in InDesign.' },

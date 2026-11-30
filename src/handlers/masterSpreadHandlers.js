@@ -4,8 +4,9 @@
 import { ScriptExecutor } from '../core/scriptExecutor.js';
 import { formatResponse, formatErrorResponse } from '../utils/stringUtils.js';
 import { colorResolverSnippet, uiColorExpr } from '../utils/colorUtils.js';
-import { mmToPt, withPointsUnitsSnippet, measurement } from '../utils/geometryUtils.js';
+import { mmToPt, withPointsUnitsSnippet, measurement, onPageBoundsExpr, pageBoundsMmExpr } from '../utils/geometryUtils.js';
 import { strokeWeightValue, resolveStrokeSnippet, applyStrokeSnippet, NONE_SWATCH_EXPR } from '../utils/strokeUtils.js';
+import { pageSnippet } from '../utils/targetUtils.js';
 
 export class MasterSpreadHandlers {
     /**
@@ -197,7 +198,8 @@ export class MasterSpreadHandlers {
             fontStyle,
             textColor,
             alignment = "LEFT_ALIGN",
-            isPrimaryTextFrame = false
+            isPrimaryTextFrame = false,
+            masterPageIndex = 0
         } = args;
 
         // A primary text frame must stay empty: InDesign drops the primary status as
@@ -228,9 +230,11 @@ export class MasterSpreadHandlers {
             const masterSpread = doc.masterSpreads.itemByName(${JSON.stringify(masterName)});
             if (!masterSpread.isValid) return { success: false, error: 'Master spread not found: ' + ${JSON.stringify(masterName)} };
             const { Justification } = require('indesign');
-            const page = masterSpread.pages.item(0);
+            const _mp = ${JSON.stringify(masterPageIndex)};
+            if (!Number.isInteger(_mp) || _mp < 0 || _mp >= masterSpread.pages.length) return { success: false, error: 'masterPageIndex ' + _mp + ' is out of range: the master has ' + masterSpread.pages.length + ' page(s) (0 = left/first)' };
+            const page = masterSpread.pages.item(_mp);
             const textFrame = page.textFrames.add();
-            ${withPointsUnitsSnippet(`textFrame.geometricBounds = [${_yPt}, ${_xPt}, ${_y2Pt}, ${_x2Pt}];`)}
+            ${withPointsUnitsSnippet(`textFrame.geometricBounds = ${onPageBoundsExpr('page', _yPt, _xPt, _y2Pt, _x2Pt)};`)}
             textFrame.strokeColor = ${NONE_SWATCH_EXPR}; // no inherited document stroke (issue #6)
             const notes = [];
             ${isPrimaryTextFrame ? `try { masterSpread.primaryTextFrame = textFrame; } catch(e) { notes.push('not set as primary text frame: ' + e.message); }` : ''}
@@ -245,7 +249,7 @@ export class MasterSpreadHandlers {
             return {
                 success: true,
                 id: textFrame.id,
-                geometricBounds: textFrame.geometricBounds,
+                geometricBoundsMm: ${pageBoundsMmExpr('textFrame')},
                 primaryTextFrame: ${isPrimaryTextFrame ? 'masterSpread.primaryTextFrame && masterSpread.primaryTextFrame.id === textFrame.id' : 'false'},
                 notes
             };
@@ -271,7 +275,8 @@ export class MasterSpreadHandlers {
             strokeColor,
             strokeWidth,
             strokeWeight,   // older name, still accepted
-            cornerRadius = 0
+            cornerRadius = 0,
+            masterPageIndex = 0
         } = args;
         const stroke = strokeWeightValue(strokeWidth ?? strokeWeight ?? 1);
         if (stroke.error) return formatErrorResponse(stroke.error, "Create Master Rectangle");
@@ -289,10 +294,12 @@ export class MasterSpreadHandlers {
             const doc = app.activeDocument;
             const masterSpread = doc.masterSpreads.itemByName(${JSON.stringify(masterName)});
             if (!masterSpread.isValid) return { success: false, error: 'Master spread not found: ' + ${JSON.stringify(masterName)} };
-            const page = masterSpread.pages.item(0);
+            const _mp = ${JSON.stringify(masterPageIndex)};
+            if (!Number.isInteger(_mp) || _mp < 0 || _mp >= masterSpread.pages.length) return { success: false, error: 'masterPageIndex ' + _mp + ' is out of range: the master has ' + masterSpread.pages.length + ' page(s) (0 = left/first)' };
+            const page = masterSpread.pages.item(_mp);
             ${resolveStrokeSnippet('_stroke', strokeColor)}
             const rectangle = page.rectangles.add();
-            ${withPointsUnitsSnippet(`rectangle.geometricBounds = [${_yPt}, ${_xPt}, ${_y2Pt}, ${_x2Pt}];`)}
+            ${withPointsUnitsSnippet(`rectangle.geometricBounds = ${onPageBoundsExpr('page', _yPt, _xPt, _y2Pt, _x2Pt)};`)}
             ${colorResolverSnippet('_fillColor', fillColor)}
             if (_fillColor) rectangle.fillColor = _fillColor;
             ${applyStrokeSnippet('rectangle', '_stroke', stroke.value)}
@@ -305,7 +312,7 @@ export class MasterSpreadHandlers {
             return {
                 success: true,
                 id: rectangle.id,
-                geometricBounds: rectangle.geometricBounds
+                geometricBoundsMm: ${pageBoundsMmExpr('rectangle')}
             };
         `;
 
@@ -408,5 +415,114 @@ export class MasterSpreadHandlers {
         return result?.success
             ? formatResponse(result, "Get Master Spread Info")
             : formatErrorResponse(result?.error || 'Failed to get master spread info', "Get Master Spread Info");
+    }
+    /**
+     * Override master items on a page, i.e. make local, editable copies of them, and
+     * optionally detach the copies from the master.
+     */
+    static async overrideMasterItems(args) {
+        const { pageIndex, masterItemIds, detach = false } = args;
+        if (typeof detach !== 'boolean') return formatErrorResponse('detach must be true or false', "Override Master Items");
+        if (masterItemIds !== undefined && !(Array.isArray(masterItemIds) && masterItemIds.length && masterItemIds.every(Number.isInteger))) {
+            return formatErrorResponse('masterItemIds must be a non-empty array of item IDs (see get_page_master_items)', "Override Master Items");
+        }
+
+        const code = `
+            if (app.documents.length === 0) return { success: false, error: 'No document open' };
+            const doc = app.activeDocument;
+            ${pageSnippet(pageIndex)}
+            const wanted = ${JSON.stringify(masterItemIds ?? null)};
+            const available = page.masterPageItems;
+            const targets = wanted ? available.filter(i => wanted.includes(i.id)) : available;
+            if (wanted) {
+                const missing = wanted.filter(id => !available.some(i => i.id === id));
+                if (missing.length) return { success: false, error: 'Not master items shown on this page (or already overridden): ' + missing.join(', ') };
+            }
+            const done = [], failed = [];
+            for (const m of targets) {
+                try {
+                    const local = m.override(page);
+                    ${detach ? 'local.detach();' : ''}
+                    done.push({ masterItemId: m.id, itemId: local.id, type: local.constructorName, detached: ${detach} });
+                } catch (e) { failed.push(m.id + ' (' + m.constructorName + '): ' + e.message); }
+            }
+            if (failed.length && !done.length) return { success: false, error: 'Nothing overridden: ' + failed.join('; ') };
+            return { success: true, pageName: page.name, overridden: done, failed };
+        `;
+
+        const result = await ScriptExecutor.executeViaUXP(code);
+        return result?.success
+            ? formatResponse(result, "Override Master Items")
+            : formatErrorResponse(result?.error || 'Failed to override master items', "Override Master Items");
+    }
+
+    /**
+     * Remove overrides: delete local copies of master items so the master items show
+     * again. Local changes to those copies are lost, so the items must be named, or
+     * all: true given. Detached items are no longer linked and cannot be restored.
+     */
+    static async removeMasterOverrides(args) {
+        const { pageIndex, itemIds, all = false } = args;
+        if (typeof all !== 'boolean') return formatErrorResponse('all must be true or false', "Remove Master Overrides");
+        if (itemIds !== undefined && !(Array.isArray(itemIds) && itemIds.length && itemIds.every(Number.isInteger))) {
+            return formatErrorResponse('itemIds must be a non-empty array of item IDs', "Remove Master Overrides");
+        }
+        if (!all && itemIds === undefined) {
+            return formatErrorResponse('Give itemIds (overridden items to restore) or all: true. Local changes to those items are lost.', "Remove Master Overrides");
+        }
+
+        const code = `
+            if (app.documents.length === 0) return { success: false, error: 'No document open' };
+            const doc = app.activeDocument;
+            ${pageSnippet(pageIndex)}
+            const linkedTo = (i) => { try { const m = i.overriddenMasterPageItem; return m && m.isValid ? m.id : null; } catch (e) { return null; } };
+            const overridden = page.allPageItems.filter(i => linkedTo(i) !== null);
+            const wanted = ${JSON.stringify(itemIds ?? null)};
+            let targets = overridden;
+            if (wanted) {
+                const notOverridden = wanted.filter(id => !overridden.some(i => i.id === id));
+                if (notOverridden.length) return { success: false, error: 'Not overridden master items on this page (detached items cannot be restored): ' + notOverridden.join(', ') };
+                targets = overridden.filter(i => wanted.includes(i.id));
+            }
+            const restored = [], failed = [];
+            for (const i of targets) {
+                const entry = { itemId: i.id, masterItemId: linkedTo(i) };
+                try { i.removeOverride(); restored.push(entry); } catch (e) { failed.push(i.id + ': ' + e.message); }
+            }
+            if (failed.length && !restored.length) return { success: false, error: 'Nothing restored: ' + failed.join('; ') };
+            return { success: true, pageName: page.name, restored, failed };
+        `;
+
+        const result = await ScriptExecutor.executeViaUXP(code);
+        return result?.success
+            ? formatResponse(result, "Remove Master Overrides")
+            : formatErrorResponse(result?.error || 'Failed to remove master overrides', "Remove Master Overrides");
+    }
+
+    /**
+     * List the master items shown on a page and the overridden ones.
+     */
+    static async getPageMasterItems(args) {
+        const { pageIndex } = args;
+
+        const code = `
+            if (app.documents.length === 0) return { success: false, error: 'No document open' };
+            const doc = app.activeDocument;
+            ${pageSnippet(pageIndex)}
+            const text = (i) => i.constructorName === 'TextFrame' ? String(i.contents || '').slice(0, 60) : null;
+            const shown = page.masterPageItems.map(i => ({ masterItemId: i.id, type: i.constructorName, text: text(i), geometricBoundsMm: ${pageBoundsMmExpr('i')} }));
+            const overridden = [];
+            for (const i of page.allPageItems) {
+                let m = null; try { m = i.overriddenMasterPageItem; } catch (e) {}
+                if (m && m.isValid) overridden.push({ itemId: i.id, masterItemId: m.id, type: i.constructorName, text: text(i) });
+            }
+            let master = null; try { master = page.appliedMaster && page.appliedMaster.isValid ? page.appliedMaster.name : null; } catch (e) {}
+            return { success: true, pageName: page.name, appliedMaster: master, masterItems: shown, overriddenItems: overridden };
+        `;
+
+        const result = await ScriptExecutor.executeViaUXP(code);
+        return result?.success
+            ? formatResponse(result, "Get Page Master Items")
+            : formatErrorResponse(result?.error || 'Failed to get page master items', "Get Page Master Items");
     }
 }

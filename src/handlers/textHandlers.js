@@ -5,10 +5,11 @@ import { ScriptExecutor } from '../core/scriptExecutor.js';
 import { formatResponse, formatErrorResponse, escapeJsxString } from '../utils/stringUtils.js';
 import { sessionManager } from '../core/sessionManager.js';
 import { colorResolverSnippet } from '../utils/colorUtils.js';
-import { mmToPt, withPointsUnitsSnippet } from '../utils/geometryUtils.js';
+import { mmToPt, withPointsUnitsSnippet, onPageBoundsExpr } from '../utils/geometryUtils.js';
 import { pageSnippet, pageItemSnippet, itemLocationExpr } from '../utils/targetUtils.js';
 import { styleLookupExpr } from '../utils/styleUtils.js';
 import { NONE_SWATCH_EXPR } from '../utils/strokeUtils.js';
+import { searchScript, validateSearchArgs } from '../utils/searchUtils.js';
 
 export class TextHandlers {
     /**
@@ -64,7 +65,7 @@ export class TextHandlers {
                 catch(e) { page = doc.pages.item(0); }
             }
             const frame = page.textFrames.add();
-            ${withPointsUnitsSnippet(`frame.geometricBounds = [${_yPt}, ${_xPt}, ${_y2Pt}, ${_x2Pt}];`)}
+            ${withPointsUnitsSnippet(`frame.geometricBounds = ${onPageBoundsExpr('page', _yPt, _xPt, _y2Pt, _x2Pt)};`)}
             frame.strokeColor = ${NONE_SWATCH_EXPR}; // no inherited document stroke (issue #6)
             frame.contents = ${JSON.stringify(content)};
 
@@ -239,7 +240,7 @@ export class TextHandlers {
 
             try {
                 const textFrame = page.textFrames.add();
-                ${withPointsUnitsSnippet(`textFrame.geometricBounds = [${_yPt}, ${_xPt}, ${_y2Pt}, ${_x2Pt}];`)}
+                ${withPointsUnitsSnippet(`textFrame.geometricBounds = ${onPageBoundsExpr('page', _yPt, _xPt, _y2Pt, _x2Pt)};`)}
                 textFrame.strokeColor = ${NONE_SWATCH_EXPR}; // no inherited document stroke (issue #6)
 
                 const table = textFrame.insertionPoints.item(0).tables.add({
@@ -351,54 +352,26 @@ export class TextHandlers {
      */
     static async findReplaceText(args) {
         const {
-            findText,
-            replaceText,
-            caseSensitive = false,
-            wholeWord = false
+            findText, replaceText, applyCharacterStyle, applyParagraphStyle,
+            useRegex = false, caseSensitive = false, wholeWord = false,
+            paragraphStyle, characterStyle, pageIndex, itemId, includeMasterPages = true, maxResults = 50,
         } = args;
+        const bad = validateSearchArgs({ find: findText, useRegex, caseSensitive, wholeWord, includeMasterPages, maxResults, pageIndex, itemId });
+        if (bad) return formatErrorResponse(bad, "Find Replace Text");
+        if (replaceText !== undefined && typeof replaceText !== 'string') return formatErrorResponse('replaceText must be a string', "Find Replace Text");
+        if (replaceText === undefined && !applyCharacterStyle && !applyParagraphStyle) {
+            return formatErrorResponse('Give replaceText (an empty string deletes the matches), applyCharacterStyle or applyParagraphStyle', "Find Replace Text");
+        }
 
-        const code = `
-            if (app.documents.length === 0) {
-                return { success: false, error: 'No document open' };
-            }
-            const doc = app.activeDocument;
-
-            try {
-                // Use changeText (literal) not changeGrep (regex) — grep engine treats
-                // parens, dots, brackets in item names as metacharacters and misfires.
-                app.findTextPreferences = null;
-                app.changeTextPreferences = null;
-
-                app.findTextPreferences.findWhat = ${JSON.stringify(findText)};
-                app.findTextPreferences.caseSensitive = ${caseSensitive};
-                app.findTextPreferences.wholeWord = ${wholeWord};
-
-                app.changeTextPreferences.changeTo = ${JSON.stringify(replaceText)};
-
-                try { app.findChangeTextOptions.includeMasterPages = true; } catch(e) {}
-                try { app.findChangeTextOptions.includeLockedLayersForFind = true; } catch(e) {}
-                try { app.findChangeTextOptions.includeLockedStoriesForFind = true; } catch(e) {}
-                try { app.findChangeTextOptions.includeHiddenLayers = true; } catch(e) {}
-
-                const changed = doc.changeText();
-                const count = changed ? changed.length : 0;
-
-                app.findTextPreferences = null;
-                app.changeTextPreferences = null;
-                try { app.findChangeTextOptions.includeMasterPages = false; } catch(e) {}
-                try { app.findChangeTextOptions.includeLockedLayersForFind = false; } catch(e) {}
-                try { app.findChangeTextOptions.includeLockedStoriesForFind = false; } catch(e) {}
-                try { app.findChangeTextOptions.includeHiddenLayers = false; } catch(e) {}
-
-                return { success: true, count: count };
-            } catch(e) {
-                return { success: false, error: 'Error during find and replace: ' + e.message };
-            }
-        `;
+        const code = searchScript({
+            find: findText, useRegex, caseSensitive, wholeWord, paragraphStyle, characterStyle,
+            pageIndex, itemId, includeMasterPages, maxResults,
+            change: { replaceText, applyCharacterStyle, applyParagraphStyle },
+        });
 
         const result = await ScriptExecutor.executeViaUXP(code);
-        return result?.success ?
-            formatResponse(`Find and replace completed. Items changed: ${result.count}`, "Find Replace Text") :
-            formatErrorResponse(result?.error || 'Failed to find and replace', "Find Replace Text");
+        return result?.success
+            ? formatResponse(result, "Find Replace Text")
+            : formatErrorResponse(result?.error || 'Failed to find and replace', "Find Replace Text");
     }
-} 
+}
