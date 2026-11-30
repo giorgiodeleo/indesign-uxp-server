@@ -42,7 +42,7 @@ Released: [`fork-v2.1.0`](https://github.com/giorgiodeleo/indesign-uxp-server/re
 
 ## Block B: missing tools that are needed most often
 
-Target release: `fork-v2.2.0` · Branch: `feat/block-b-tools` (built on block C1/C2, so every new tool gets MCP tests)
+Released: [`fork-v2.2.0`](https://github.com/giorgiodeleo/indesign-uxp-server/releases/tag/fork-v2.2.0) · Branch: `feat/block-b-tools` (built on block C1/C2, so every new tool gets MCP tests; also carries A8) · Upstream PR: [#12](https://github.com/theloniuser/indesign-uxp-server/pull/12), which includes C1/C2
 
 | # | Status | Tool | Why |
 |---|---|---|---|
