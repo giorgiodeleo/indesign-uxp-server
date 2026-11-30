@@ -27,15 +27,17 @@ Status legend: `[ ]` to do, `[~]` in progress, `[x]` done.
 
 ## Block A: existing tools that stop at page 1 or ignore their parameters
 
-Target release: `fork-v2.1.0`
+Target release: `fork-v2.1.0` · Branch: `feat/block-a-tool-fixes`
 
 | # | Status | Problem (verified in the code) | Change |
 |---|---|---|---|
-| A1 | [ ] | `edit_text_frame`, `populate_table`, `apply_paragraph_style`, `apply_character_style`, `apply_color`, `apply_object_style` and `get_image_info` only look at `doc.pages.item(0)`, so they cannot reach items after page 1. | Add `pageIndex` (default 0, so existing calls keep working) and an optional `itemId`. The item ID is stable; the position in a page's item list changes as soon as items move. |
+| A1 | [x] | `edit_text_frame`, `populate_table`, `apply_paragraph_style`, `apply_character_style`, `apply_color`, `apply_object_style` and `get_image_info` only look at `doc.pages.item(0)`, so they cannot reach items after page 1. | Add `pageIndex` (default 0, so existing calls keep working) and an optional `itemId`. The item ID is stable; the position in a page's item list changes as soon as items move. **Done** (b96e28e): shared helper `src/utils/targetUtils.js`; also fixed `populate_table`, which never wrote a cell (`cells.item(row, col)` does not exist in UXP). |
 | A2 | [ ] | Styles are looked up with `paragraphStyles.itemByName()` / `characterStyles.itemByName()` / `objectStyles.itemByName()`, which do not find styles inside style groups. Most production templates keep their styles in groups. | One shared lookup over `allParagraphStyles` / `allCharacterStyles` / `allObjectStyles`. Accept a plain name or a `Group/Style` path; report an error when a plain name matches styles in more than one group. Used by the apply tools and by `create_text_frame`. |
 | A3 | [ ] | Some parameters are declared in the schemas but never read: `place_image` (`linkImage`, `scale`, `fitMode`), `set_document_grid_settings`, and the master-spread tools (`pageColor`, `textColor`, `strokeWidth`, `cornerRadius`, `layerName`). Each one needs checking. | Implement each parameter or remove it from the schema. Extend `test:static` so that it reports schema properties that the handler never reads. |
 | A4 | [ ] | Issue #6: new items inherit the default black stroke; `strokeWeight` rejects unit strings such as `"0.5pt"`; setting a stroke weight on a frame with stroke `[None]` makes a stroke appear. | Create items with no stroke unless a stroke colour is given. Accept numbers and unit strings for weights. Only set the weight when a stroke colour is set. |
 | A5 | [ ] | Issue #5 lists four UXP incompatibilities. The current code appears to fix all four (`.item()` access, string save path, document-level image export, `pageRange` set before every PDF export). This has not yet been checked in InDesign. | Check each one on InDesign 2026/2027 and report the result on the issue. Issue #8 (`export_images`) is covered by #9. |
+| A6 | [ ] | `apply_paragraph_style` styles only the first paragraph of the frame. | Add a paragraph range (`startParagraph`/`endParagraph`, or all). Keep the first-paragraph default only if changing it would break existing clients. |
+| A7 | [ ] | The page-item tools (`get_page_item_info`, `move_page_item`, `resize_page_item`, `set_page_item_properties`, `duplicate_page_item`, `delete_page_item`, `select_page_item`) address items by their index in `page.allPageItems`, which changes as soon as items are added or moved. | Accept `itemId` as well, with the helper from A1. |
 
 ## Block B: missing tools that are needed most often
 
