@@ -1,0 +1,75 @@
+# Development plan (fork)
+
+This plan tracks the work on this fork after the reliability fixes in
+[theloniuser/indesign-uxp-server#9](https://github.com/theloniuser/indesign-uxp-server/pull/9)
+and [#10](https://github.com/theloniuser/indesign-uxp-server/pull/10).
+It is based on a review of the code and on real use of the tools on long, styled
+documents, where many operations were only possible through `execute_indesign_code`.
+
+Status legend: `[ ]` to do, `[~]` in progress, `[x]` done.
+
+## Workflow
+
+- **One point at a time.** Each point is one or more commits, pushed to the fork as soon
+  as it is done.
+- **One branch and one upstream PR per block** (`feat/block-a-…`, `feat/block-b-…`, …).
+  A block branch starts from `upstream/main` with the upstream PR branches it builds on
+  merged in (currently #9 and #10). The PR description lists those dependencies; once
+  upstream merges them, the PR diff shrinks to the block's own commits.
+- **This file lives only on the fork's `main`.** It is not part of the upstream PRs.
+- **One release per block.** After the PR is opened, the block branch is merged into
+  the fork's `main`, the packages are rebuilt with `npm run build:packages`, and a
+  `fork-vX.Y.Z` release is published with the `.ccx` and `.mcpb` attached. The `.mcpb`
+  version goes up with every release. The plugin version (`.ccx`) goes up only when
+  `plugin/` changes.
+- **Checks before every commit:** `npm run test:static`, plus a manual run of the
+  changed tools on a disposable test document in InDesign. Tests never run on real work.
+
+## Block A: existing tools that stop at page 1 or ignore their parameters
+
+Target release: `fork-v2.1.0`
+
+| # | Status | Problem (verified in the code) | Change |
+|---|---|---|---|
+| A1 | [ ] | `edit_text_frame`, `populate_table`, `apply_paragraph_style`, `apply_character_style`, `apply_color`, `apply_object_style` and `get_image_info` only look at `doc.pages.item(0)`, so they cannot reach items after page 1. | Add `pageIndex` (default 0, so existing calls keep working) and an optional `itemId`. The item ID is stable; the position in a page's item list changes as soon as items move. |
+| A2 | [ ] | Styles are looked up with `paragraphStyles.itemByName()` / `characterStyles.itemByName()` / `objectStyles.itemByName()`, which do not find styles inside style groups. Most production templates keep their styles in groups. | One shared lookup over `allParagraphStyles` / `allCharacterStyles` / `allObjectStyles`. Accept a plain name or a `Group/Style` path; report an error when a plain name matches styles in more than one group. Used by the apply tools and by `create_text_frame`. |
+| A3 | [ ] | Some parameters are declared in the schemas but never read: `place_image` (`linkImage`, `scale`, `fitMode`), `set_document_grid_settings`, and the master-spread tools (`pageColor`, `textColor`, `strokeWidth`, `cornerRadius`, `layerName`). Each one needs checking. | Implement each parameter or remove it from the schema. Extend `test:static` so that it reports schema properties that the handler never reads. |
+| A4 | [ ] | Issue #6: new items inherit the default black stroke; `strokeWeight` rejects unit strings such as `"0.5pt"`; setting a stroke weight on a frame with stroke `[None]` makes a stroke appear. | Create items with no stroke unless a stroke colour is given. Accept numbers and unit strings for weights. Only set the weight when a stroke colour is set. |
+| A5 | [ ] | Issue #5 lists four UXP incompatibilities. The current code appears to fix all four (`.item()` access, string save path, document-level image export, `pageRange` set before every PDF export). This has not yet been checked in InDesign. | Check each one on InDesign 2026/2027 and report the result on the issue. Issue #8 (`export_images`) is covered by #9. |
+
+## Block B: missing tools that are needed most often
+
+Target release: `fork-v2.2.0`
+
+| # | Status | Tool | Why |
+|---|---|---|---|
+| B1 | [ ] | `list_layers`, `create_layer`, `set_layer_properties` (visible, printable, locked, name, order) | Layers are part of every real template, and printability is often set per layer. |
+| B2 | [ ] | `list_spreads`, `get_spread_info`, `duplicate_spread` | In documents where `allowPageShuffle` is off, duplicating a spread is the only safe way to insert pages while keeping the layout. |
+| B3 | [ ] | `find_text_in_document` returns the page and frame of every match. Add a GREP find/change that can be limited to one paragraph or character style. | The tool now returns only a count. GREP is needed for typographic clean-up, such as straight quotes in code samples. |
+| B4 | [ ] | `update_toc`: regenerate a table of contents from a TOC style. | This is a frequent final step on documents with chapters. |
+| B5 | [ ] | `detach_master_items`, `remove_master_override`, then `export_epub` | These were removed because they were unimplemented. They are useful, but less often. |
+
+## Block C: reliability and maintenance
+
+Target release: `fork-v2.3.0`
+
+| # | Status | Change | Why |
+|---|---|---|---|
+| C1 | [ ] | Tests that call the tools through the MCP server on a test document | The current suite runs UXP snippets directly, not the handlers' code, so it did not catch the handler bugs fixed in #9. |
+| C2 | [ ] | GitHub Actions on push and PR: syntax check of every file and `npm run test:static` | The repository has no CI. |
+| C3 | [ ] | The server checks the version of the bridge it connects to, and replaces an older one | A bridge started by an older server keeps running after an update and serves old code. |
+| C4 | [ ] | Security for non-technical users: generate the bridge token automatically, try to limit the plugin's network permission to `127.0.0.1`, and add a setting in the extension to turn off `execute_indesign_code` | Some users only need the typed tools. The network limit must be tested first: if UXP rejects it, the plugin stops connecting. |
+| C5 | [ ] | Make the Stop hook in `.claude/hooks/check-tests.sh` run on Windows | It needs `bash`, `jq`, `curl` and `timeout`/`mktemp` with GNU/BSD options. These are not all available on a plain Windows install. |
+
+## Order
+
+A → C1/C2 → B → rest of C.
+
+Block A makes the tools that clients already use reliable. C1 and C2 come next, so that
+later blocks cannot bring back the errors fixed in A.
+
+## Out of scope for now
+
+- Rewriting the server structure (handlers, tool definitions).
+- New features unrelated to layout work (cloud documents, books), beyond keeping them
+  working.
