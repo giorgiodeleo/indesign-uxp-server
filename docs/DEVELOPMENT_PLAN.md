@@ -41,15 +41,16 @@ Released: [`fork-v2.1.0`](https://github.com/giorgiodeleo/indesign-uxp-server/re
 
 ## Block B: missing tools that are needed most often
 
-Target release: `fork-v2.2.0`
+Target release: `fork-v2.2.0` · Branch: `feat/block-b-tools` (built on block C1/C2, so every new tool gets MCP tests)
 
 | # | Status | Tool | Why |
 |---|---|---|---|
-| B1 | [ ] | `list_layers`, `create_layer`, `set_layer_properties` (visible, printable, locked, name, order) | Layers are part of every real template, and printability is often set per layer. |
+| B1 | [x] | `list_layers`, `create_layer`, `set_layer_properties` (visible, printable, locked, name, order) | Layers are part of every real template, and printability is often set per layer. **Done** (5140730): `create_layer`, `set_layer_properties`, `layerName` in `set_page_item_properties`; `get_document_layers` reports more. `organize_document_layers` could delete a layer used only by master items, with them: fixed, plus `dryRun`. |
 | B2 | [ ] | `list_spreads`, `get_spread_info`, `duplicate_spread` | In documents where `allowPageShuffle` is off, duplicating a spread is the only safe way to insert pages while keeping the layout. |
 | B3 | [ ] | `find_text_in_document` returns the page and frame of every match. Add a GREP find/change that can be limited to one paragraph or character style. | The tool now returns only a count. GREP is needed for typographic clean-up, such as straight quotes in code samples. |
 | B4 | [ ] | `update_toc`: regenerate a table of contents from a TOC style. | This is a frequent final step on documents with chapters. |
 | B5 | [ ] | `detach_master_items`, `remove_master_override`, then `export_epub` | These were removed because they were unimplemented. They are useful, but less often. |
+| B6 | [ ] | Parameters declared but unused in 9 tools, found by the stricter `test:static` (86b5ebb) and listed in `KNOWN_IGNORED`: `get_document_stories`, `create_document_hyperlink`, `create_document_section`, `export_document_xml`, `save_document_to_cloud`, `validate_document`, `cleanup_document`, `create_color_swatch`; `find_text_in_document` (`useRegex`) goes with B3. | Implement or remove each one, and take it off the list. |
 
 ## Block C: reliability and maintenance
 
