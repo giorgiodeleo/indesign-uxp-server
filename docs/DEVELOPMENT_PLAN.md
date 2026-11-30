@@ -53,11 +53,11 @@ Target release: `fork-v2.2.0`
 
 ## Block C: reliability and maintenance
 
-Target release: `fork-v2.3.0`
+Target release: `fork-v2.3.0` · Branch: `feat/block-c-tests` (built on block A)
 
 | # | Status | Change | Why |
 |---|---|---|---|
-| C1 | [ ] | Tests that call the tools through the MCP server on a test document | The current suite runs UXP snippets directly, not the handlers' code, so it did not catch the handler bugs fixed in #9. |
+| C1 | [x] | Tests that call the tools through the MCP server on a test document | The current suite runs UXP snippets directly, not the handlers' code, so it did not catch the handler bugs fixed in #9. **Done** (ddc2a0d): `npm run test:mcp`, 111 checks in `tests/mcp` covering block A; about 35 s. |
 | C2 | [ ] | GitHub Actions on push and PR: syntax check of every file and `npm run test:static` | The repository has no CI. |
 | C3 | [ ] | The server checks the version of the bridge it connects to, and replaces an older one | A bridge started by an older server keeps running after an update and serves old code. |
 | C4 | [ ] | Security for non-technical users: generate the bridge token automatically, try to limit the plugin's network permission to `127.0.0.1`, and add a setting in the extension to turn off `execute_indesign_code` | Some users only need the typed tools. The network limit must be tested first: if UXP rejects it, the plugin stops connecting. |
